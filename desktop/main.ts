@@ -2,6 +2,7 @@
 // Reads the focused field + a window screenshot, runs the same gap-analysis → questions →
 // rewrite pipeline as the extension, and writes the result back into the field.
 import Anthropic from '@anthropic-ai/sdk';
+import { localFetch, localModelFrom } from './local';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray } from 'electron';
 import { hasRequired, openPermissionPane, readPermissions, requestPermission, resetPermission } from './permissions';
 import { shortcutKeys, shortcutLabel, shortcutsFor, validShortcut } from './shortcut';
@@ -383,6 +384,11 @@ const API_BASE = (process.env.PMP_API_BASE ?? 'https://firstry.ai/api').replace(
 
 function client(): Anthropic {
   // In order: an own key saved in the app, the signed-in account, then a developer's env or .env key.
+  const localModel = localModelFrom(settings.apiKey);
+  if (localModel) {
+    console.log(`[PromptButton] using local model ${localModel} via Ollama`);
+    return new Anthropic({ apiKey: 'local', baseURL: 'http://127.0.0.1:11434', fetch: localFetch(localModel), maxRetries: 0, timeout: 300_000 });
+  }
   if (settings.apiKey) {
     console.log('[PromptButton] using the saved own API key');
     return new Anthropic({ apiKey: settings.apiKey, maxRetries: 1, timeout: 60_000 });
@@ -2283,7 +2289,7 @@ app.whenReady().then(async () => {
     if (setupWin && h !== current) setupWin.setContentSize(SETUP_WIDTH, h, IS_MAC);
   });
 
-  const mode = settings.apiKey ? 'own key' : settings.account ? `account ${settings.account.email} via ${API_BASE}` : `developer key from ${resolveApiKey(null).source}`;
+  const mode = localModelFrom(settings.apiKey) ? `local model ${localModelFrom(settings.apiKey)}` : settings.apiKey ? 'own key' : settings.account ? `account ${settings.account.email} via ${API_BASE}` : `developer key from ${resolveApiKey(null).source}`;
   console.log(`[PromptButton] Claude calls use: ${mode} (developer keys checked in env, ${dotEnvPaths().join(', ')})`);
   console.log(`[PromptButton] ready — ${hotkeyLabel()} (pid ${process.pid})`);
 

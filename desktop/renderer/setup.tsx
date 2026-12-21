@@ -199,7 +199,7 @@ function AccountForm({ screen, error }: { screen: AccountScreen; error?: string 
     else if (screen.mode === 'ownKey') account({ type: 'saveOwnKey', key: typed });
   };
   const ready =
-    screen.mode === 'signin' ? /^\S+@\S+\.\S+$/.test(value.trim()) : screen.mode === 'code' ? value.replace(/\D/g, '').length === 6 : value.trim().startsWith('sk-ant-');
+    screen.mode === 'signin' ? /^\S+@\S+\.\S+$/.test(value.trim()) : screen.mode === 'code' ? value.replace(/\D/g, '').length === 6 : value.trim().startsWith('sk-ant-') || /^ollama:\S+$/.test(value.trim());
 
   if (screen.mode === 'account') {
     return (
@@ -243,7 +243,7 @@ function AccountForm({ screen, error }: { screen: AccountScreen; error?: string 
       ? { label: 'Email', type: 'email', placeholder: 'you@example.com', button: 'Send code', auto: 'email' }
       : screen.mode === 'code'
         ? { label: 'Code', type: 'text', placeholder: '6-digit code', button: 'Sign in', auto: 'one-time-code' }
-        : { label: 'Anthropic API key', type: 'password', placeholder: screen.hasOwnKey ? 'Paste a new key to replace the saved one' : 'sk-ant-…', button: 'Save key', auto: 'off' };
+        : { label: 'Anthropic API key', type: 'password', placeholder: screen.hasOwnKey ? 'Paste a new key to replace the saved one' : 'sk-ant-… or ollama:<model>', button: 'Save key', auto: 'off' };
 
   return (
     <form class="acct" onSubmit={submit}>

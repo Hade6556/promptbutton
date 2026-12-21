@@ -625,7 +625,7 @@ export function Panel() {
       case 'settings': {
         const screen = state.accountScreen;
         if (!screen || screen.working || !typed) return;
-        if (screen.mode === 'ownKey') return typed.startsWith('sk-ant-') ? send({ type: 'saveOwnKey', key: typed }) : undefined;
+        if (screen.mode === 'ownKey') return typed.startsWith('sk-ant-') || /^ollama:\S+$/.test(typed) ? send({ type: 'saveOwnKey', key: typed }) : undefined;
         if (screen.mode === 'signin') return send({ type: 'requestCode', email: typed });
         if (screen.mode === 'code') return typed.replace(/\D/g, '').length === 6 ? send({ type: 'verifyCode', code: typed }) : undefined;
         return;
@@ -657,7 +657,7 @@ export function Panel() {
       case 'settings': {
         const screen = state.accountScreen;
         if (screen?.working) return 'One moment…';
-        if (screen?.mode === 'ownKey') return screen.hasOwnKey ? 'Paste a new key to replace the saved one' : 'Paste your Anthropic API key (sk-ant-…)';
+        if (screen?.mode === 'ownKey') return screen.hasOwnKey ? 'Paste a new key to replace the saved one' : 'Paste your Anthropic API key (sk-ant-…), or ollama:<model> for a local model';
         if (screen?.mode === 'code') return 'Enter the 6-digit code, then ↵';
         return 'Your email address, then ↵';
       }
