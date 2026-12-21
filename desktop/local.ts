@@ -81,6 +81,12 @@ export function localFetch(model: string): typeof fetch {
       options: { num_ctx: 16384, num_predict: Math.min(Number(req.max_tokens) || 4096, 8192), temperature: format ? 0 : 0.6 },
     };
 
+    // gpt-oss now and then spends its output on a channel Ollama does not return as text: ask once more.
+    const retryText = async (): Promise<string> => {
+      const again = await fetch(`${OLLAMA}/api/chat`, { method: 'POST', body: JSON.stringify({ ...body, stream: false }), signal: init?.signal ?? undefined });
+      return again.ok ? (((await again.json()) as { message?: { content?: string } }).message?.content ?? '') : '';
+    };
+
     let res: Response;
     try {
       res = await fetch(`${OLLAMA}/api/chat`, { method: 'POST', body: JSON.stringify(body), signal: init?.signal ?? undefined });
@@ -97,9 +103,10 @@ export function localFetch(model: string): typeof fetch {
 
     if (!req.stream) {
       const out = (await res.json()) as { message?: { content?: string }; done_reason?: string; prompt_eval_count?: number; eval_count?: number };
+      const text = out.message?.content?.trim() ? out.message.content : await retryText();
       return json({
         ...base,
-        content: [{ type: 'text', text: out.message?.content ?? '' }],
+        content: [{ type: 'text', text }],
         stop_reason: out.done_reason === 'length' ? 'max_tokens' : 'end_turn',
         usage: { input_tokens: out.prompt_eval_count ?? 0, output_tokens: out.eval_count ?? 0 },
       });
@@ -117,6 +124,7 @@ export function localFetch(model: string): typeof fetch {
         let buffer = '';
         let stop = 'end_turn';
         let outputTokens = 0;
+        let sentText = false;
         try {
           for (;;) {
             const { done, value } = await reader.read();
@@ -130,12 +138,19 @@ export function localFetch(model: string): typeof fetch {
               const chunk = JSON.parse(line) as { message?: { content?: string }; done?: boolean; done_reason?: string; eval_count?: number; error?: string };
               if (chunk.error) throw new Error(chunk.error);
               const text = chunk.message?.content;
-              if (text) send('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+              if (text) {
+                sentText ||= Boolean(text.trim());
+                send('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+              }
               if (chunk.done) {
                 if (chunk.done_reason === 'length') stop = 'max_tokens';
                 outputTokens = chunk.eval_count ?? 0;
               }
             }
+          }
+          if (!sentText) {
+            const text = await retryText();
+            if (text) send('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
           }
           send('content_block_stop', { type: 'content_block_stop', index: 0 });
           send('message_delta', { type: 'message_delta', delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: outputTokens } });
